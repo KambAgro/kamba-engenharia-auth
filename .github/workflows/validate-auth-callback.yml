@@ -1,0 +1,43 @@
+name: Validate authentication callback
+
+on:
+  pull_request:
+    paths:
+      - index.html
+      - AUTH_EMAIL_TEMPLATES.md
+      - .github/workflows/validate-auth-callback.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-callback:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Extract and validate callback module
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          html = Path("index.html").read_text(encoding="utf-8")
+          match = re.search(r'<script type="module">\s*(.*?)\s*</script>', html, re.S)
+          if not match:
+              raise SystemExit("Authentication callback module was not found.")
+          script = match.group(1)
+          required = ("verifyOtp", "recovery", "invite", "updateUser")
+          missing = [item for item in required if item not in script]
+          if missing:
+              raise SystemExit(f"Callback is missing required auth handlers: {missing}")
+          Path("/tmp/kamba-auth-callback.mjs").write_text(script, encoding="utf-8")
+          print("Recovery, invitation and password-update handlers found.")
+          PY
+      - name: Check JavaScript syntax
+        run: node --check /tmp/kamba-auth-callback.mjs
