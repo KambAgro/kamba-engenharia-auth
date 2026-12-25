@@ -1,6 +1,12 @@
 name: Validate authentication callback
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - index.html
+      - AUTH_EMAIL_TEMPLATES.md
+      - .github/workflows/validate-auth-callback.yml
   pull_request:
     paths:
       - index.html
