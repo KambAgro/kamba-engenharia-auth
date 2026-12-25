@@ -9,8 +9,8 @@
 </head>
 <body><main class="panel">
 <h1>Kamba Eng. Constr. Manut.</h1>
-<p>Activação segura da conta de administrador.</p>
-<div id="status" class="status">A validar o convite…</div>
+<p>Activação segura da conta.</p>
+<div id="status" class="status" role="status" aria-live="polite">A validar o convite…</div>
 <form id="form">
 <label for="password">Criar palavra-passe</label><input id="password" type="password" minlength="10" autocomplete="new-password" required>
 <label for="confirm">Confirmar palavra-passe</label><input id="confirm" type="password" minlength="10" autocomplete="new-password" required>
@@ -22,25 +22,62 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 const SUPABASE_URL='https://cuxicdlowkkrrhdxsghx.supabase.co';
 const SUPABASE_KEY='sb_publishable_-O4yaJdioZkTY6s1SxZDaQ_ejVx57kW';
-const supabase=createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{flowType:'pkce',detectSessionInUrl:true,persistSession:true,autoRefreshToken:true}});
+const supabase=createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{flowType:'pkce',detectSessionInUrl:false,persistSession:true,autoRefreshToken:true}});
 const status=document.querySelector('#status'),form=document.querySelector('#form');
 function show(message){status.textContent=message}
+function cleanUrl(){history.replaceState({},document.title,location.pathname)}
+async function validateInvite(){
+ const url=new URL(location.href);
+ const params=url.searchParams;
+ const hash=new URLSearchParams(url.hash.startsWith('#')?url.hash.slice(1):url.hash);
+ const authError=params.get('error_description')||hash.get('error_description');
+ if(authError) throw new Error(decodeURIComponent(authError.replace(/\+/g,' ')));
+ const code=params.get('code');
+ const tokenHash=params.get('token_hash')||hash.get('token_hash');
+ const type=params.get('type')||hash.get('type');
+ if(code){
+   const {error}=await supabase.auth.exchangeCodeForSession(code);
+   if(error) throw error;
+   cleanUrl();
+ }else if(tokenHash){
+   if(type!=='invite') throw new Error('O tipo de ligação recebido não é um convite válido.');
+   const {error}=await supabase.auth.verifyOtp({token_hash:tokenHash,type:'invite'});
+   if(error) throw error;
+   cleanUrl();
+ }else{
+   const accessToken=hash.get('access_token'),refreshToken=hash.get('refresh_token');
+   if(accessToken&&refreshToken){
+     const {error}=await supabase.auth.setSession({access_token:accessToken,refresh_token:refreshToken});
+     if(error) throw error;
+     cleanUrl();
+   }
+ }
+ const {data,error}=await supabase.auth.getSession();
+ if(error) throw error;
+ if(!data.session) throw new Error('A ligação não contém um convite válido ou já expirou. Solicite um novo convite ao administrador e abra a ligação recebida no mesmo navegador.');
+ return data.session;
+}
 try{
- const url=new URL(location.href),code=url.searchParams.get('code');
- if(code){const {error}=await supabase.auth.exchangeCodeForSession(code);if(error)throw error;url.searchParams.delete('code');history.replaceState({},'',url.pathname+url.search+url.hash);}
- const {data,error}=await supabase.auth.getSession();if(error)throw error;
- if(!data.session)throw new Error('O convite não gerou uma sessão válida. Abra novamente a ligação recebida por e-mail no mesmo navegador.');
+ await validateInvite();
  show('Convite validado. Defina agora a palavra-passe da sua conta.');
  form.style.display='block';
-}catch(e){show('Não foi possível validar o convite. '+(e?.message||'Verifique se a ligação ainda é válida e tente novamente.'));}
+}catch(e){
+ show('Não foi possível validar o convite. '+(e?.message||'Verifique a ligação e solicite um novo convite se necessário.'));
+}
 form.addEventListener('submit',async e=>{
- e.preventDefault();const p=document.querySelector('#password').value,c=document.querySelector('#confirm').value,btn=document.querySelector('#submit');
+ e.preventDefault();
+ const p=document.querySelector('#password').value,c=document.querySelector('#confirm').value,btn=document.querySelector('#submit');
  if(p.length<10){show('A palavra-passe deve ter pelo menos 10 caracteres.');return}
  if(p!==c){show('As palavras-passe não coincidem.');return}
  btn.disabled=true;show('A activar a conta…');
- const {error}=await supabase.auth.updateUser({password:p});
- if(error){show('Não foi possível definir a palavra-passe: '+error.message);btn.disabled=false;return}
- show('Conta activada com sucesso. Pode regressar à aplicação e iniciar sessão.');
- form.style.display='none';
+ try{
+   const {error}=await supabase.auth.updateUser({password:p});
+   if(error) throw error;
+   show('Conta activada com sucesso. Pode regressar à aplicação e iniciar sessão.');
+   form.style.display='none';
+ }catch(error){
+   show('Não foi possível definir a palavra-passe: '+(error?.message||'Erro inesperado.'));
+   btn.disabled=false;
+ }
 });
 </script></body></html>
