@@ -1,83 +1,159 @@
 <!doctype html>
 <html lang="pt">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Kamba Eng. Constr. Manut. — Activação de conta</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Kamba Eng. Constr. Manut. — Segurança da conta</title>
 <style>
 :root{color-scheme:light}*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f3f4f6;font:16px system-ui,-apple-system,Segoe UI,sans-serif;color:#171717;padding:24px}.panel{width:min(100%,460px);background:white;border:1px solid #e5e7eb;border-radius:16px;padding:32px;box-shadow:0 12px 36px #0000000d}h1{font-size:22px;margin:0 0 8px}p{line-height:1.55;color:#525252}label{display:block;font-weight:600;margin:18px 0 7px}input{width:100%;padding:13px;border:1px solid #cbd5e1;border-radius:9px;font:inherit}button{width:100%;padding:13px;margin-top:22px;border:0;border-radius:9px;background:#171717;color:white;font:600 16px system-ui;cursor:pointer}button:disabled{opacity:.55;cursor:wait}.status{margin-top:18px;padding:12px;border-radius:8px;background:#f3f4f6;white-space:pre-wrap}.small{font-size:13px;color:#737373}#form{display:none}
 </style>
 </head>
-<body><main class="panel">
+<body>
+<main class="panel">
 <h1>Kamba Eng. Constr. Manut.</h1>
-<p>Activação segura da conta.</p>
-<div id="status" class="status" role="status" aria-live="polite">A validar o convite…</div>
+<p id="subtitle">A validar a ligação de segurança…</p>
+<div id="status" class="status" role="status" aria-live="polite">A validar a ligação recebida…</div>
 <form id="form">
-<label for="password">Criar palavra-passe</label><input id="password" type="password" minlength="10" autocomplete="new-password" required>
-<label for="confirm">Confirmar palavra-passe</label><input id="confirm" type="password" minlength="10" autocomplete="new-password" required>
-<button id="submit" type="submit">Activar conta</button>
+<label for="password">Nova palavra-passe</label>
+<input id="password" type="password" minlength="10" autocomplete="new-password" required>
+<label for="confirm">Confirmar palavra-passe</label>
+<input id="confirm" type="password" minlength="10" autocomplete="new-password" required>
+<button id="submit" type="submit">Guardar palavra-passe</button>
 </form>
-<p class="small">Depois da activação, regresse à aplicação Kamba Eng. Constr. Manut. e inicie sessão com o seu e-mail e a palavra-passe criada.</p>
+<p class="small">Depois de guardar a palavra-passe, regresse à aplicação Kamba Eng. Constr. Manut. e inicie sessão com as novas credenciais.</p>
 </main>
 <script type="module">
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-const SUPABASE_URL='https://cuxicdlowkkrrhdxsghx.supabase.co';
-const SUPABASE_KEY='sb_publishable_-O4yaJdioZkTY6s1SxZDaQ_ejVx57kW';
-const supabase=createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{flowType:'pkce',detectSessionInUrl:false,persistSession:true,autoRefreshToken:true}});
-const status=document.querySelector('#status'),form=document.querySelector('#form');
-function show(message){status.textContent=message}
-function cleanUrl(){history.replaceState({},document.title,location.pathname)}
-async function validateInvite(){
- const url=new URL(location.href);
- const params=url.searchParams;
- const hash=new URLSearchParams(url.hash.startsWith('#')?url.hash.slice(1):url.hash);
- const authError=params.get('error_description')||hash.get('error_description');
- if(authError) throw new Error(decodeURIComponent(authError.replace(/\+/g,' ')));
- const code=params.get('code');
- const tokenHash=params.get('token_hash')||hash.get('token_hash');
- const type=params.get('type')||hash.get('type');
- if(code){
-   const {error}=await supabase.auth.exchangeCodeForSession(code);
-   if(error) throw error;
-   cleanUrl();
- }else if(tokenHash){
-   if(type!=='invite') throw new Error('O tipo de ligação recebido não é um convite válido.');
-   const {error}=await supabase.auth.verifyOtp({token_hash:tokenHash,type:'invite'});
-   if(error) throw error;
-   cleanUrl();
- }else{
-   const accessToken=hash.get('access_token'),refreshToken=hash.get('refresh_token');
-   if(accessToken&&refreshToken){
-     const {error}=await supabase.auth.setSession({access_token:accessToken,refresh_token:refreshToken});
-     if(error) throw error;
-     cleanUrl();
-   }
- }
- const {data,error}=await supabase.auth.getSession();
- if(error) throw error;
- if(!data.session) throw new Error('A ligação não contém um convite válido ou já expirou. Solicite um novo convite ao administrador e abra a ligação recebida no mesmo navegador.');
- return data.session;
-}
-try{
- await validateInvite();
- show('Convite validado. Defina agora a palavra-passe da sua conta.');
- form.style.display='block';
-}catch(e){
- show('Não foi possível validar o convite. '+(e?.message||'Verifique a ligação e solicite um novo convite se necessário.'));
-}
-form.addEventListener('submit',async e=>{
- e.preventDefault();
- const p=document.querySelector('#password').value,c=document.querySelector('#confirm').value,btn=document.querySelector('#submit');
- if(p.length<10){show('A palavra-passe deve ter pelo menos 10 caracteres.');return}
- if(p!==c){show('As palavras-passe não coincidem.');return}
- btn.disabled=true;show('A activar a conta…');
- try{
-   const {error}=await supabase.auth.updateUser({password:p});
-   if(error) throw error;
-   show('Conta activada com sucesso. Pode regressar à aplicação e iniciar sessão.');
-   form.style.display='none';
- }catch(error){
-   show('Não foi possível definir a palavra-passe: '+(error?.message||'Erro inesperado.'));
-   btn.disabled=false;
- }
+
+const SUPABASE_URL = 'https://cuxicdlowkkrrhdxsghx.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_-O4yaJdioZkTY6s1SxZDaQ_ejVx57kW';
+const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, {
+  auth: {
+    flowType: 'pkce',
+    detectSessionInUrl: false,
+    persistSession: true,
+    autoRefreshToken: true,
+  },
 });
-</script></body></html>
+
+const status = document.querySelector('#status');
+const subtitle = document.querySelector('#subtitle');
+const form = document.querySelector('#form');
+let linkType = 'invite';
+
+function show(message) {
+  status.textContent = message;
+}
+
+function cleanUrl() {
+  history.replaceState({}, document.title, location.pathname);
+}
+
+async function validateAuthLink() {
+  const url = new URL(location.href);
+  const params = url.searchParams;
+  const hash = new URLSearchParams(url.hash.startsWith('#') ? url.hash.slice(1) : url.hash);
+  const authError = params.get('error_description') || hash.get('error_description');
+
+  if (authError) {
+    throw new Error(authError);
+  }
+
+  const code = params.get('code');
+  const tokenHash = params.get('token_hash') || hash.get('token_hash');
+  linkType = params.get('type') || hash.get('type') || 'invite';
+
+  if (linkType !== 'invite' && linkType !== 'recovery') {
+    throw new Error('O tipo de ligação recebido não é suportado.');
+  }
+
+  if (tokenHash) {
+    const { error } = await supabase.auth.verifyOtp({
+      token_hash: tokenHash,
+      type: linkType,
+    });
+    if (error) throw error;
+    cleanUrl();
+  } else if (code) {
+    // PKCE only works when the verifier was created in this same browser storage.
+    // Recovery emails should use the TokenHash template documented in AUTH_EMAIL_TEMPLATES.md.
+    const { error } = await supabase.auth.exchangeCodeForSession(code);
+    if (error) {
+      throw new Error('Não foi possível validar esta ligação neste navegador. Solicite uma nova mensagem e abra a ligação no mesmo dispositivo e navegador em que iniciou o pedido.');
+    }
+    cleanUrl();
+  } else {
+    const accessToken = hash.get('access_token');
+    const refreshToken = hash.get('refresh_token');
+    if (accessToken && refreshToken) {
+      const { error } = await supabase.auth.setSession({
+        access_token: accessToken,
+        refresh_token: refreshToken,
+      });
+      if (error) throw error;
+      cleanUrl();
+    } else {
+      throw new Error('A ligação está incompleta ou já foi utilizada. Solicite uma nova mensagem.');
+    }
+  }
+
+  const { data, error } = await supabase.auth.getSession();
+  if (error) throw error;
+  if (!data.session) {
+    throw new Error('A ligação expirou ou já foi utilizada. Solicite uma nova mensagem.');
+  }
+
+  return data.session;
+}
+
+try {
+  await validateAuthLink();
+  if (linkType === 'recovery') {
+    subtitle.textContent = 'Recuperação segura da palavra-passe.';
+    show('Ligação validada. Defina uma nova palavra-passe para a sua conta.');
+  } else {
+    subtitle.textContent = 'Activação segura da conta.';
+    show('Convite validado. Defina a palavra-passe da sua conta.');
+  }
+  form.style.display = 'block';
+} catch (error) {
+  subtitle.textContent = 'Não foi possível validar a ligação.';
+  show(error?.message || 'Verifique a ligação ou solicite uma nova mensagem.');
+}
+
+form.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const password = document.querySelector('#password').value;
+  const confirmation = document.querySelector('#confirm').value;
+  const button = document.querySelector('#submit');
+
+  if (password.length < 10) {
+    show('A palavra-passe deve ter pelo menos 10 caracteres.');
+    return;
+  }
+  if (password !== confirmation) {
+    show('As palavras-passe não coincidem.');
+    return;
+  }
+
+  button.disabled = true;
+  show('A guardar a nova palavra-passe…');
+  try {
+    const { error } = await supabase.auth.updateUser({ password });
+    if (error) throw error;
+
+    if (linkType === 'recovery') {
+      show('Palavra-passe actualizada. Regresse à aplicação e inicie sessão com a nova palavra-passe.');
+    } else {
+      show('Conta activada. Pode regressar à aplicação e iniciar sessão.');
+    }
+    form.style.display = 'none';
+  } catch (error) {
+    show('Não foi possível guardar a palavra-passe: ' + (error?.message || 'Erro inesperado.'));
+    button.disabled = false;
+  }
+});
+</script>
+</body>
+</html>
